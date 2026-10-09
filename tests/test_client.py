@@ -331,7 +331,7 @@ class TestTemplates:
         import time
         # Use a unique template name to avoid conflicts
         unique_name = f"pytest-test-template-{int(time.time())}"
-        
+
         try:
             template = olog_client.create_template(
                 name=unique_name,

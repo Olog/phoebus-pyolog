@@ -403,7 +403,7 @@ class OlogClient:
         # Prepare multipart data with proper file handle management
         file_handles = []
         files = []
-        
+
         try:
             for file_path in file_paths:
                 if os.path.exists(file_path):
@@ -438,7 +438,7 @@ class OlogClient:
             )
 
             return response.json() if response.content else None
-        
+
         finally:
             # Always close file handles, even if an exception occurs
             for file_handle in file_handles:
@@ -562,7 +562,7 @@ class OlogClient:
             file_paths: List of file paths to upload
         """
         files = []
-        
+
         try:
             for file_path in file_paths:
                 if os.path.exists(file_path):
@@ -584,7 +584,7 @@ class OlogClient:
             )
 
             return response.json() if response.content else None
-        
+
         finally:
             # Close file handles
             for _, file_tuple in files:
