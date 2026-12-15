@@ -7,7 +7,7 @@ Supports all CRUD operations for logs, logbooks, tags, properties, levels, and t
 
 import json
 import mimetypes
-import os
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -403,15 +403,15 @@ class OlogClient:
         # Prepare multipart data with proper file handle management
         file_handles = []
         files = []
-        
+
         try:
             for file_path in file_paths:
-                if os.path.exists(file_path):
-                    filename = os.path.basename(file_path)
+                if Path(file_path).exists():
+                    filename = Path(file_path).name
                     mime_type = (
                         mimetypes.guess_type(file_path)[0] or "application/octet-stream"
                     )
-                    file_handle = open(file_path, "rb")
+                    file_handle = Path(file_path).open("rb")  # noqa: SIM115
                     file_handles.append(file_handle)
                     files.append(("files", (filename, file_handle, mime_type)))
 
@@ -438,7 +438,7 @@ class OlogClient:
             )
 
             return response.json() if response.content else None
-        
+
         finally:
             # Always close file handles, even if an exception occurs
             for file_handle in file_handles:
@@ -504,16 +504,16 @@ class OlogClient:
             file_path: Path to file to upload
             description: File description
         """
-        if not os.path.exists(file_path):
+        if not Path(file_path).exists():
             msg = f"File not found: {file_path}"
             raise FileNotFoundError(msg)
 
-        filename = os.path.basename(file_path)
+        filename = Path(file_path).name
 
         # Use the create_log_with_files approach for existing logs by updating
         # First try simple multipart approach
         try:
-            with open(file_path, "rb") as f:
+            with Path(file_path).open("rb") as f:
                 files = {"file": (filename, f, "application/octet-stream")}
                 data = {"filename": filename, "fileMetadataDescription": description}
 
@@ -531,7 +531,7 @@ class OlogClient:
                 return response.json() if response.content else None
         except Exception:
             # If that fails, try alternative multipart format
-            with open(file_path, "rb") as f:
+            with Path(file_path).open("rb") as f:
                 multipart_data = [
                     ("file", (filename, f, "application/octet-stream")),
                     ("filename", (None, filename)),
@@ -562,15 +562,15 @@ class OlogClient:
             file_paths: List of file paths to upload
         """
         files = []
-        
+
         try:
             for file_path in file_paths:
-                if os.path.exists(file_path):
-                    filename = os.path.basename(file_path)
+                if Path(file_path).exists():
+                    filename = Path(file_path).name
                     mime_type = (
                         mimetypes.guess_type(file_path)[0] or "application/octet-stream"
                     )
-                    files.append(("file", (filename, open(file_path, "rb"), mime_type)))
+                    files.append(("file", (filename, Path(file_path).open("rb"), mime_type)))  # noqa: SIM115
 
             # Remove Content-Type header for multipart
             headers = dict(self.session.headers)
@@ -584,7 +584,7 @@ class OlogClient:
             )
 
             return response.json() if response.content else None
-        
+
         finally:
             # Close file handles
             for _, file_tuple in files:
@@ -607,7 +607,7 @@ class OlogClient:
 
         if save_path:
             Path(save_path).parent.mkdir(parents=True, exist_ok=True)
-            with open(save_path, "wb") as f:
+            with Path(save_path).open("wb") as f:
                 f.write(response.content)
 
         return response.content
@@ -626,7 +626,7 @@ class OlogClient:
 
         if save_path:
             Path(save_path).parent.mkdir(parents=True, exist_ok=True)
-            with open(save_path, "wb") as f:
+            with Path(save_path).open("wb") as f:
                 f.write(response.content)
 
         return response.content
@@ -643,6 +643,78 @@ class OlogClient:
         params = {"lang": language} if language != "en" else {}
         response = self._make_request("GET", f"/Olog/help/{topic}", params=params)
         return response.text
+
+    # AI Search and Ingest
+    def semantic_search(
+        self,
+        query: str,
+        logbooks: Optional[list[str]] = None,
+        tags: Optional[list[str]] = None,
+        levels: Optional[list[str]] = None,
+        owner: Optional[str] = None,
+        title: Optional[str] = None,
+        description: Optional[str] = None,
+        from_date: Optional[str] = None,
+        to_date: Optional[str] = None,
+        timeout: int = 120,
+    ) -> dict[str, Any]:
+        """
+        Search log entries by meaning. Returns a dictionary with a "hits" list.
+
+        Args:
+            query: Natural language query (required)
+            logbooks: Match entries in any of these logbooks
+            tags: Match entries with any of these tags
+            levels: Match entries with any of these levels
+            owner: Match entries by this owner
+            title: Extra text added to the query
+            description: Extra text added to the query
+            from_date: Start time, "YYYY-MM-DD HH:MM" in the server's local time
+            to_date: End time, same format
+            timeout: Request timeout in seconds
+        """
+        # The server silently ignores dates in any other format
+        for date in (from_date, to_date):
+            if date is not None:
+                 parsed = datetime.strptime(date, "%Y-%m-%d %H:%M")
+                 if parsed.isoformat(sep=" ", timespec="minutes") != date:
+                     msg = 'Search dates must use "YYYY-MM-DD HH:MM"'
+                     raise ValueError(msg)
+
+        search_data = {
+            "query": query,
+            "logbooks": logbooks,
+            "tags": tags,
+            "levels": levels,
+            "owner": owner,
+            "title": title,
+            "desc": description,
+            "createdDateFrom": from_date,
+            "createdDateTo": to_date,
+        }
+        return self._post_json("/Olog/ai/search/semantic", search_data, timeout=timeout)
+
+    def analyze_logs(
+        self, query: str, hits: list[dict[str, Any]], timeout: int = 120
+    ) -> dict[str, Any]:
+        """
+        Ask the AI to explain what search hits show about a question.
+
+        Args:
+            query: The question to answer
+            hits: The "hits" list returned by semantic_search
+            timeout: Request timeout in seconds
+        """
+        data = {"query": query, "hits": hits}
+        return self._post_json("/Olog/ai/search/analyze", data, timeout=timeout)
+
+    def start_ingest(self) -> dict[str, Any]:
+        """Start embedding all existing log entries (Olog administrators only)."""
+        return self._post_json("/Olog/ai/ingest/logs")
+
+    def get_ingest_status(self) -> dict[str, Any]:
+        """Get the progress of the current or most recent ingest."""
+        return self._get_json("/Olog/ai/ingest/logs/status")
 
     # Utility Methods
     def close(self):

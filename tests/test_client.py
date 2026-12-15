@@ -21,6 +21,8 @@ Requires: Environment variables OLOG_USERNAME and OLOG_PASSWORD and running Olog
 import json
 import os
 import tempfile
+import time
+from pathlib import Path
 
 import pytest
 
@@ -275,7 +277,7 @@ class TestLevels:
         """Test GET /Olog/levels - List all levels."""
         levels = olog_client.get_levels()
         assert isinstance(levels, list)
-        print(f"Found {len(levels)} levels: {[l['name'] for l in levels]}")
+        print(f"Found {len(levels)} levels: {[l['name'] for l in levels]}")  # noqa: E741
 
     def test_create_level(self, olog_client, test_resources):
         """Test PUT /Olog/levels/{name} - Create new level."""
@@ -328,10 +330,9 @@ class TestTemplates:
 
     def test_create_template(self, olog_client, test_resources):
         """Test PUT /Olog/templates - Create new template."""
-        import time
         # Use a unique template name to avoid conflicts
         unique_name = f"pytest-test-template-{int(time.time())}"
-        
+
         try:
             template = olog_client.create_template(
                 name=unique_name,
@@ -453,10 +454,10 @@ class TestLogs:
             print(f"Multipart log creation error (expected - server limitation): {e}")
             # No fallback log creation here; handled by fixture if needed
         finally:
-            if os.path.exists(test_file_path):
-                os.remove(test_file_path)
+            if Path(test_file_path).exists():
+                Path(test_file_path).unlink()
 
-    def test_group_logs(self, olog_client, test_resources, ensure_log_for_grouping):
+    def test_group_logs(self, olog_client, test_resources, ensure_log_for_grouping):  # noqa: ARG002
         """Test POST /Olog/logs/group - Group multiple log entries."""
         if len(test_resources["logs"]) < 2:
             pytest.skip("Need at least 2 logs for grouping test")
@@ -523,8 +524,8 @@ class TestAttachments:
         except Exception as e:
             print(f"Attachment upload error (expected - server limitation): {e}")
         finally:
-            if os.path.exists(test_file_path):
-                os.remove(test_file_path)
+            if Path(test_file_path).exists():
+                Path(test_file_path).unlink()
 
     def test_upload_multiple_attachments(self, olog_client, test_resources):
         """Test POST /Olog/logs/attachments-multi/{logId} - Upload multiple attachments."""
@@ -553,8 +554,8 @@ class TestAttachments:
             )
         finally:
             for file_path in test_files:
-                if os.path.exists(file_path):
-                    os.remove(file_path)
+                if Path(file_path).exists():
+                    Path(file_path).unlink()
 
     def test_download_attachment(self, olog_client, test_resources):
         """Test GET /Olog/logs/attachments/{logId}/{attachmentName} - Download attachment."""
@@ -581,6 +582,35 @@ class TestAttachments:
             print(
                 f"Attachment download by ID error (expected - test ID doesn't exist): {e}"
             )
+
+
+class TestAI:
+    """Test AI endpoints. Set OLOG_TEST_AI=1 to run, since these make paid AI calls."""
+
+    @pytest.fixture(autouse=True)
+    def require_ai(self):
+        if os.getenv("OLOG_TEST_AI") != "1":
+            pytest.skip("Set OLOG_TEST_AI=1 to run the AI tests")
+
+    def test_get_ingest_status(self, olog_client):
+        """Test GET /Olog/ai/ingest/logs/status - Get ingest progress."""
+        status = olog_client.get_ingest_status()
+        assert status["state"] in {"IDLE", "RUNNING", "COMPLETED", "FAILED"}
+        print(f"Ingest status: {status}")
+
+    def test_semantic_search_and_analyze(self, olog_client):
+        """Test POST /Olog/ai/search/semantic and /Olog/ai/search/analyze."""
+        query = "test log entries"
+        results = olog_client.semantic_search(query)
+        assert isinstance(results["hits"], list)
+        print(f"Semantic search found {len(results['hits'])} logs")
+
+        if not results["hits"]:
+            pytest.skip("No embedded logs to analyze")
+
+        analysis = olog_client.analyze_logs(query, results["hits"][:3])
+        assert analysis
+        print(f"Analysis: {analysis}")
 
 
 class TestHelp:
