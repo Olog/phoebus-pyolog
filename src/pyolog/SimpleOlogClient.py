@@ -5,8 +5,11 @@ This module provides a simplified interface to the Phoebus Olog client
 that is compatible with Bluesky and other data acquisition frameworks.
 """
 
+import datetime as dt
 import io
-import os
+import tempfile
+from pathlib import Path
+from typing import Any, Optional, Union
 
 from .client import OlogClient
 
@@ -16,7 +19,6 @@ A simple API to the Olog client in python - Bluesky integration wrapper
 This module provides a simplified interface to the Phoebus Olog client
 that is compatible with Bluesky and other data acquisition frameworks.
 """
-from typing import Any, Dict, List, Optional, Union
 
 
 class SimpleOlogClient:
@@ -54,7 +56,7 @@ class SimpleOlogClient:
         self.client.set_auth(username, password)
 
     @property
-    def tags(self) -> List[str]:
+    def tags(self) -> list[str]:
         """
         Return a list of tag names
 
@@ -72,7 +74,7 @@ class SimpleOlogClient:
             return []
 
     @property
-    def logbooks(self) -> List[str]:
+    def logbooks(self) -> list[str]:
         """
         Return logbook names
 
@@ -90,7 +92,7 @@ class SimpleOlogClient:
             return []
 
     @property
-    def properties(self) -> Dict[str, List[str]]:
+    def properties(self) -> dict[str, list[str]]:
         """
         Return property names and their attributes
 
@@ -116,7 +118,7 @@ class SimpleOlogClient:
         except Exception:
             return {}
 
-    def create_logbook(self, logbook: str, owner: Optional[str] = None) -> Dict[str, Any]:
+    def create_logbook(self, logbook: str, owner: Optional[str] = None) -> dict[str, Any]:
         """
         Create a logbook
 
@@ -136,7 +138,7 @@ class SimpleOlogClient:
         """
         return self.client.create_logbook(logbook, owner=owner)
 
-    def create_tag(self, tag: str, active: bool = True) -> Dict[str, Any]:
+    def create_tag(self, tag: str, active: bool = True) -> dict[str, Any]:
         """
         Create a tag
 
@@ -157,7 +159,7 @@ class SimpleOlogClient:
         state = "Active" if active else "Inactive"
         return self.client.create_tag(tag, state=state)
 
-    def create_property(self, property_name: str, keys: List[str]) -> Dict[str, Any]:
+    def create_property(self, property_name: str, keys: list[str]) -> dict[str, Any]:
         """
         Create a property
 
@@ -178,7 +180,7 @@ class SimpleOlogClient:
         attributes = [{"name": key, "value": "", "state": "Active"} for key in keys]
         return self.client.create_property(property_name, attributes=attributes)
 
-    def find(self, **kwargs) -> List[Dict[str, Any]]:
+    def find(self, **kwargs) -> list[dict[str, Any]]:
         """
         Find log entries
 
@@ -189,7 +191,7 @@ class SimpleOlogClient:
         id : int
             Search for log entry with specific ID
         search : str
-            Search log entry text for string  
+            Search log entry text for string
         text : str
             Search log entry text (alias for search)
         tag : str
@@ -200,7 +202,7 @@ class SimpleOlogClient:
             Find log entries with specified property
         start : float or str
             Find log entries created after this time
-        stop : float or str  
+        stop : float or str
             Find log entries created before this time
         from_date : str
             Start date in YYYY-MM-DD format
@@ -237,16 +239,14 @@ class SimpleOlogClient:
             elif key == 'start':
                 if isinstance(value, (int, float)):
                     # Convert timestamp to date string
-                    import datetime
-                    date_str = datetime.datetime.fromtimestamp(value).strftime('%Y-%m-%d')
+                    date_str = dt.datetime.fromtimestamp(value).strftime('%Y-%m-%d')
                     search_params['from'] = date_str
                 else:
                     search_params['from'] = value
             elif key == 'stop':
                 if isinstance(value, (int, float)):
                     # Convert timestamp to date string
-                    import datetime
-                    date_str = datetime.datetime.fromtimestamp(value).strftime('%Y-%m-%d')
+                    date_str = dt.datetime.fromtimestamp(value).strftime('%Y-%m-%d')
                     search_params['to'] = date_str
                 else:
                     search_params['to'] = value
@@ -271,11 +271,11 @@ class SimpleOlogClient:
         except Exception:
             return []
 
-    def log(self, text: Optional[str] = None, logbooks: Optional[Union[str, List[str]]] = None,
-            tags: Optional[Union[str, List[str]]] = None,
-            properties: Optional[Dict[str, Dict[str, str]]] = None,
-            attachments: Optional[List[Union[str, io.IOBase]]] = None,
-            verify: bool = True, ensure: bool = False) -> Dict[str, Any]:
+    def log(self, text: Optional[str] = None, logbooks: Optional[Union[str, list[str]]] = None,
+            tags: Optional[Union[str, list[str]]] = None,
+            properties: Optional[dict[str, dict[str, str]]] = None,
+            attachments: Optional[list[Union[str, io.IOBase]]] = None,
+            verify: bool = True, ensure: bool = False) -> dict[str, Any]:
         """
         Create log entry
 
@@ -315,7 +315,8 @@ class SimpleOlogClient:
 
         # Validate and convert parameters
         if not logbooks:
-            raise ValueError("At least one logbook must be specified")
+            msg= "At least one logbook must be specified"
+            raise ValueError(msg)
 
         if isinstance(logbooks, str):
             logbooks = [logbooks]
@@ -330,7 +331,8 @@ class SimpleOlogClient:
                     if ensure:
                         self.create_logbook(logbook)
                     elif verify:
-                        raise ValueError(f"Logbook '{logbook}' does not exist")
+                        error_msg = f"Logbook '{logbook}' does not exist"
+                        raise ValueError(error_msg)
 
         # Verify/ensure tags exist
         if tags and (verify or ensure):
@@ -340,7 +342,8 @@ class SimpleOlogClient:
                     if ensure:
                         self.create_tag(tag)
                     elif verify:
-                        raise ValueError(f"Tag '{tag}' does not exist")
+                        error_msg = f"Tag '{tag}' does not exist"
+                        raise ValueError(error_msg)
 
         # Verify/ensure properties exist
         if properties and (verify or ensure):
@@ -350,11 +353,13 @@ class SimpleOlogClient:
                     if ensure:
                         self.create_property(prop_name, list(prop_attrs.keys()))
                     elif verify:
-                        raise ValueError(f"Property '{prop_name}' does not exist")
+                        error_msg = f"Property '{prop_name}' does not exist"
+                        raise ValueError(error_msg)
 
         # Convert properties to expected format
-        formatted_properties = []
-        if properties:
+        formatted_properties = None
+        if properties is not None:
+            formatted_properties = []
             for prop_name, attrs in properties.items():
                 formatted_attrs = [{"name": k, "value": v} for k, v in attrs.items()]
                 formatted_properties.append({
@@ -368,11 +373,10 @@ class SimpleOlogClient:
             for attachment in attachments:
                 if isinstance(attachment, str):
                     # File path
-                    if os.path.exists(attachment):
+                    if Path(attachment).exists():
                         file_paths.append(attachment)
                 elif hasattr(attachment, 'read'):
                     # File-like object - save to temporary file
-                    import tempfile
                     with tempfile.NamedTemporaryFile(delete=False) as tmp:
                         content = attachment.read()
                         if hasattr(content, 'encode'):
@@ -399,11 +403,11 @@ class SimpleOlogClient:
         )
 
     def update(self, log_id: Union[int, str], text: Optional[str] = None,
-               logbooks: Optional[Union[str, List[str]]] = None,
-               tags: Optional[Union[str, List[str]]] = None,
-               properties: Optional[Dict[str, Dict[str, str]]] = None,
-               attachments: Optional[List[Union[str, io.IOBase]]] = None,
-               verify: bool = True, ensure: bool = False) -> Dict[str, Any]:
+               logbooks: Optional[Union[str, list[str]]] = None,
+               tags: Optional[Union[str, list[str]]] = None,
+               properties: Optional[dict[str, dict[str, str]]] = None,
+               attachments: Optional[list[Union[str, io.IOBase]]] = None,  # noqa: ARG002
+               verify: bool = True, ensure: bool = False) -> dict[str, Any]:  # noqa: ARG002
         """
         Update an existing log entry
 
@@ -434,8 +438,9 @@ class SimpleOlogClient:
             The updated log entry information
         """
         # Convert types
-        if isinstance(logbooks, str):
-            logbooks = [logbooks]
+        if logbooks is not None:
+             error_msg = "Updating logbooks is not supported"
+             raise ValueError(error_msg)
         if isinstance(tags, str):
             tags = [tags]
 
@@ -452,6 +457,7 @@ class SimpleOlogClient:
         return self.client.update_log(
             log_id=str(log_id),
             title=text,
+            description=text,
             tags=tags,
             properties=formatted_properties
         )

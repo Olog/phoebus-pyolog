@@ -38,6 +38,26 @@ cd phoebus-pyolog
 pip install -e ".[dev]"
 ```
 
+### Using Pixi
+
+[Pixi](https://pixi.sh) sets up Python and all dependencies for you (Linux x86-64).
+
+```bash
+git clone https://github.com/sligara7/phoebus-pyolog.git
+cd phoebus-pyolog
+pixi install
+```
+
+Run commands in the environment that has the tools you need:
+
+```bash
+pixi run -e test pytest tests/ -v   # run the tests
+OLOG_TEST_AI=1 pixi run -e test pytest tests/test_client.py -k TestAI -v -s #AI tests
+pixi run -e dev ruff check .        # lint
+pixi run -e dev nox -s build        # build the package
+pixi shell -e dev                   # open a development shell
+```
+
 ## Development
 
 This project uses modern Python packaging with `pyproject.toml` and several development tools:
@@ -63,6 +83,9 @@ pytest tests/ -v
 
 # Run tests with coverage
 pytest tests/ --cov=pyolog --cov-report=html
+
+# Run the AI tests (needs a server with AI enabled; makes paid AI calls)
+OLOG_TEST_AI=1 pytest tests/test_client.py -k TestAI -v -s
 ```
 
 ### Development Tasks
@@ -303,6 +326,25 @@ bulk_levels = [
 ]
 created_levels = client.create_levels(bulk_levels)
 ```
+### AI Search
+
+Requires a Phoebus Olog server with the AI features enabled.
+
+```python
+# Search by meaning instead of exact words
+results = client.semantic_search(
+    "vacuum pump trips",
+    logbooks=["operations"],
+    from_date="2026-01-01 00:00",
+)
+
+# Ask the AI to explain the results
+analysis = client.analyze_logs("Why did the pumps trip?", results["hits"])
+
+# Embed existing logs so they can be searched (administrators only)
+client.start_ingest()
+print(client.get_ingest_status())
+```
 
 ## OlogClient API Reference
 
@@ -344,7 +386,7 @@ The included test file serves as both a complete test suite and a comprehensive 
 ### Running the Complete Test Suite
 
 ```bash
-python test_all_endpoints.py
+pytest tests/test_client.py -v
 ```
 
 This comprehensive script:
@@ -394,14 +436,14 @@ with OlogClient() as client:
 
 ## Files in this Package
 
-- `olog_client.py` - Main client implementation with complete API coverage
-- `test_all_endpoints.py` - Comprehensive endpoint testing and usage examples
+- `src/pyolog/client.py` - Main client implementation with complete API coverage
+- `tests/test_client.py` - Comprehensive endpoint testing and usage examples
 - `requirements.txt` - Python dependencies
 - `README.md` - This comprehensive documentation
 
 ## Requirements
 
-- Python 3.7+
+- Python 3.9+
 - requests >= 2.28.0
 - Running Phoebus Olog service
 
@@ -412,7 +454,7 @@ The client is designed to be easily extensible. To add new endpoints:
 1. Add the method to the `OlogClient` class
 2. Use the existing `_get_json`, `_post_json`, `_put_json`, or `_delete` helper methods
 3. Add appropriate type hints and docstrings
-4. Add tests to `test_all_endpoints.py`
+4. Add tests to `tests/test_client.py`
 
 ## API Completeness Verification
 
